@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show LicenseEntryWithLineBreaks, LicenseRegistry;
+    show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app/app.dart';
 import 'app/theme/app_theme.dart';
 import 'data/database/app_database.dart';
+import 'data/repositories/unsupported_receipt_storage.dart';
 import 'shared/providers/app_providers.dart';
 
 Future<void> main() async {
@@ -31,7 +32,6 @@ Future<void> main() async {
     final database = await AppDatabase.open(
       path: await AppDatabase.defaultPath(),
     );
-    final documents = await getApplicationDocumentsDirectory();
 
     runApp(
       ProviderScope(
@@ -39,7 +39,15 @@ Future<void> main() async {
         retry: (count, error) => null,
         overrides: [
           appDatabaseProvider.overrideWithValue(database),
-          receiptRootProvider.overrideWithValue(documents),
+          if (kIsWeb)
+            // A browser has no app folder to keep photos in.
+            receiptStorageProvider.overrideWithValue(
+              const UnsupportedReceiptStorage(),
+            )
+          else
+            receiptRootProvider.overrideWithValue(
+              await getApplicationDocumentsDirectory(),
+            ),
         ],
         child: const DivvyApp(),
       ),

@@ -45,9 +45,12 @@ flutter run
 
 `flutter run` picks a connected phone or emulator; `flutter devices` lists them.
 
-Receipt reading uses Google ML Kit and the database uses SQLite, both of which
-need a phone, so the app runs on **iOS and Android only**: it will not run on the
-web or as a Windows desktop app.
+Receipt reading uses Google ML Kit, which only exists on phones, so the app is
+built for **iOS and Android**. It also runs in Chrome for looking at the screens
+(`flutter run -d chrome --web-port=5000`), with bills entered by hand and no
+receipt photos. See [docs/WEB.md](docs/WEB.md) for how the web database works,
+the two files it needs in `web/`, and its limits. It does not run as a Windows
+desktop app.
 
 ### iPhone
 

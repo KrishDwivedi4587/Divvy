@@ -1,14 +1,16 @@
-import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/utils/ids.dart';
+import 'database_platform.dart';
 import 'schema.dart';
 
 /// Owns the SQLite connection: opening it, creating and migrating the schema,
 /// and seeding the account holder.
 ///
 /// The [DatabaseFactory] is a parameter so the same code runs on a phone
-/// (sqflite) and in tests on a development machine (sqflite_common_ffi).
+/// (sqflite), in a browser (sqflite_common_ffi_web) and in tests on a
+/// development machine (sqflite_common_ffi). When none is given, the build's
+/// own is used: see `database_platform.dart`.
 class AppDatabase {
   AppDatabase._(this.db, this._newId, this._clock);
 
@@ -19,9 +21,9 @@ class AppDatabase {
   /// The name given to the account holder until they change it.
   static const String defaultSelfName = 'You';
 
-  /// Where the database lives on a device.
-  static Future<String> defaultPath() async =>
-      p.join(await getDatabasesPath(), 'divvy.db');
+  /// Where the database lives: a file in the databases folder on a phone, a
+  /// name in IndexedDB on the web.
+  static Future<String> defaultPath() => defaultDatabasePath();
 
   /// Opens (creating if needed) the database at [path].
   ///
@@ -37,7 +39,7 @@ class AppDatabase {
   }) async {
     final ids = newId ?? _defaultId;
     final now = clock ?? systemClock;
-    final db = await (factory ?? databaseFactory).openDatabase(
+    final db = await (factory ?? platformDatabaseFactory()).openDatabase(
       path,
       options: OpenDatabaseOptions(
         version: version,
