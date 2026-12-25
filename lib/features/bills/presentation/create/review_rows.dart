@@ -196,7 +196,7 @@ class PrintedTotalRow extends StatelessWidget {
         onTap: onTap,
         borderRadius: Corners.control,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: Space.minTap),
           child: Row(
             children: [
               Icon(

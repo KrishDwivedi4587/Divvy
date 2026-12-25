@@ -1,4 +1,4 @@
-// Every main screen, at small and large phone widths, an iPad width and with
+// Every main screen, at small and large phone widths, a tablet width and with
 // large accessibility text, must lay out without overflow or errors. An
 // overflow shows up as a framework exception, which fails the test.
 
@@ -15,12 +15,16 @@ import '../support/draft_builders.dart';
 import '../support/pump_app.dart';
 import '../support/receipt_fixtures.dart';
 
+/// Logical sizes in dp. The Galaxy Note 9, the Android test device, is 360 x 740
+/// at its default display scale, which is also the narrowest common phone width,
+/// so it is the one most likely to expose a layout that does not fit.
 const sizes = <String, Size>{
-  'iPhone SE (320x568)': Size(320, 568),
-  'iPhone mini (375x812)': Size(375, 812),
-  'iPhone 17 (402x874)': Size(402, 874),
-  'iPhone Pro Max (440x956)': Size(440, 956),
-  'iPad (768x1024)': Size(768, 1024),
+  'small phone (320x568)': Size(320, 568),
+  'Galaxy Note 9 (360x740)': Size(360, 740),
+  'phone (375x812)': Size(375, 812),
+  'large phone (402x874)': Size(402, 874),
+  'largest phone (440x956)': Size(440, 956),
+  'tablet or wide window (768x1024)': Size(768, 1024),
 };
 
 const scales = [1.0, 1.5, 2.0];

@@ -2,21 +2,17 @@ import 'dart:io';
 
 import 'package:divvy/data/database/app_database.dart';
 import 'package:divvy/data/database/database_platform.dart';
-import 'package:divvy/data/repositories/sqlite_bill_repository.dart';
-import 'package:divvy/data/repositories/unsupported_receipt_storage.dart';
-import 'package:divvy/features/bills/application/bill_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../support/draft_builders.dart';
 import '../support/test_database.dart';
 
 /// How the app chooses its SQLite implementation.
 ///
 /// These run on the development machine's VM, where they can show that the
 /// phone code path is unchanged: it still uses sqflite's global factory, which
-/// the sqflite plugin initialises on iOS and Android. The browser path is
+/// the sqflite plugin initialises on Android. The browser path is
 /// exercised in Chrome, in `test/web/web_database_test.dart`. A VM test cannot
 /// vouch for either platform's real behaviour.
 void main() {
@@ -27,7 +23,7 @@ void main() {
       'without an initialised sqflite factory it fails as it always did',
       () {
         // The error seen when the global factory was used on the web: sqflite
-        // only initialises it on Android, iOS and macOS.
+        // only initialises it on Android (and iOS and macOS, which are not targets here).
         databaseFactory = null;
         expect(
           platformDatabaseFactory,
@@ -151,62 +147,6 @@ void main() {
         source,
         contains("if (dart.library.js_interop) 'database_platform_web.dart'"),
       );
-    });
-  });
-
-  group('web builds have no folder for receipt photos', () {
-    test('saving a photo says so instead of pretending', () {
-      expect(
-        () => const UnsupportedReceiptStorage().save(
-          sourcePath: 'blob:http://localhost/abc',
-          billId: 'b1',
-        ),
-        throwsA(isA<UnsupportedError>()),
-      );
-    });
-
-    test('there is nothing to read or delete', () async {
-      const storage = UnsupportedReceiptStorage();
-      expect(await storage.resolve('receipts/b1.jpg'), isNull);
-      expect(await storage.delete('receipts/b1.jpg'), isFalse);
-      await storage.deleteAll();
-    });
-
-    test('a bill entered by hand still saves, to the real schema', () async {
-      final app = await openTestDatabase();
-      addTearDown(app.close);
-      final service = BillService(
-        bills: SqliteBillRepository(app.db),
-        storage: const UnsupportedReceiptStorage(),
-        clock: fixedClock(now),
-        newId: sequentialIds('bill'),
-      );
-
-      final record = await service.save(goldenDraft());
-
-      final rows = await app.db.query('bills');
-      expect(rows.single['id'], record.id);
-      expect(rows.single['receipt_path'], isNull);
-      expect(await app.db.query('bill_participants'), hasLength(3));
-    });
-
-    test('a bill with a photo fails cleanly and leaves no rows', () async {
-      final app = await openTestDatabase();
-      addTearDown(app.close);
-      final service = BillService(
-        bills: SqliteBillRepository(app.db),
-        storage: const UnsupportedReceiptStorage(),
-        clock: fixedClock(now),
-        newId: sequentialIds('bill'),
-      );
-
-      await expectLater(
-        service.save(goldenDraft().copyWith(imagePath: 'blob:abc')),
-        throwsA(isA<UnsupportedError>()),
-      );
-
-      expect(await app.db.query('bills'), isEmpty);
-      expect(await app.db.query('bill_items'), isEmpty);
     });
   });
 }

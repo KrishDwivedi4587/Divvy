@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:divvy/data/repositories/local_receipt_storage.dart';
+import 'package:divvy/features/bills/domain/receipt_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -28,7 +29,7 @@ void main() {
 
   test('copies a photo in and returns a relative path', () async {
     final rel = await storage.save(
-      sourcePath: photo('IMG_1.JPG', [9, 8, 7]).path,
+      photo: ReceiptPhoto(path: photo('IMG_1.JPG', [9, 8, 7]).path),
       billId: 'bill-1',
     );
 
@@ -41,12 +42,18 @@ void main() {
 
   test('keeps the original when it copies', () async {
     final src = photo('a.png');
-    await storage.save(sourcePath: src.path, billId: 'b');
+    await storage.save(
+      photo: ReceiptPhoto(path: src.path),
+      billId: 'b',
+    );
     expect(src.existsSync(), isTrue);
   });
 
   test('leaves no partial file behind after saving', () async {
-    await storage.save(sourcePath: photo('a.jpg').path, billId: 'b');
+    await storage.save(
+      photo: ReceiptPhoto(path: photo('a.jpg').path),
+      billId: 'b',
+    );
     final names = Directory(p.join(root.path, 'receipts'))
         .listSync()
         .map((e) => p.basename(e.path))
@@ -56,7 +63,7 @@ void main() {
 
   test('defaults to .jpg when the source has no extension', () async {
     final rel = await storage.save(
-      sourcePath: photo('noextension').path,
+      photo: ReceiptPhoto(path: photo('noextension').path),
       billId: 'b',
     );
     expect(rel, 'receipts/b.jpg');
@@ -64,7 +71,10 @@ void main() {
 
   test('fails clearly when the source photo is missing', () async {
     await expectLater(
-      storage.save(sourcePath: p.join(scratch.path, 'gone.jpg'), billId: 'b'),
+      storage.save(
+        photo: ReceiptPhoto(path: p.join(scratch.path, 'gone.jpg')),
+        billId: 'b',
+      ),
       throwsA(isA<FileSystemException>()),
     );
   });
@@ -75,7 +85,7 @@ void main() {
 
   test('deletes a photo, and deleting twice is harmless', () async {
     final rel = await storage.save(
-      sourcePath: photo('a.jpg').path,
+      photo: ReceiptPhoto(path: photo('a.jpg').path),
       billId: 'b',
     );
     expect(await storage.delete(rel), isTrue);
@@ -105,8 +115,14 @@ void main() {
   });
 
   test('deleteAll removes every photo', () async {
-    final a = await storage.save(sourcePath: photo('a.jpg').path, billId: 'a');
-    final b = await storage.save(sourcePath: photo('b.jpg').path, billId: 'b');
+    final a = await storage.save(
+      photo: ReceiptPhoto(path: photo('a.jpg').path),
+      billId: 'a',
+    );
+    final b = await storage.save(
+      photo: ReceiptPhoto(path: photo('b.jpg').path),
+      billId: 'b',
+    );
     await storage.deleteAll();
     expect(await storage.resolve(a), isNull);
     expect(await storage.resolve(b), isNull);

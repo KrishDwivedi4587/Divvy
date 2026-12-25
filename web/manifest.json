@@ -1,11 +1,11 @@
 {
-    "name": "divvy",
-    "short_name": "divvy",
+    "name": "Divvy",
+    "short_name": "Divvy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAFAF9",
+    "theme_color": "#0B0B0B",
+    "description": "Split a restaurant bill fairly. Photograph a receipt, add the people, and see exactly what each person owes.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

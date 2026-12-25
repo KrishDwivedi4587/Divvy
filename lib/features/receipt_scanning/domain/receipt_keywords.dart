@@ -14,6 +14,11 @@ enum RowKind {
   tip,
   roundOff,
   otherCharge,
+
+  /// "Total Qty: 9", "Total Items 4", "No. of items": how many things were
+  /// ordered, not one of them. It is printed under the items, and often shares
+  /// a row with the subtotal's amount.
+  itemCount,
   header,
   skip,
   item,
@@ -47,6 +52,9 @@ final RegExp _tax = RegExp(
 );
 final RegExp _notATotal = RegExp(
   r'\btotal (qty|quantity|items?|tax|gst|cgst|sgst|discount|savings?|pax|covers|amount saved)\b',
+);
+final RegExp _itemCount = RegExp(
+  r'\btotal (qty|quantity|items?|pax|covers|guests)\b|\b(no|number) of items?\b',
 );
 final RegExp _total = RegExp(
   r'\b(grand total|total amount|net payable|net amount|net total|amount payable|'
@@ -83,6 +91,7 @@ RowKind _classifyExact(String label) {
   if (_discount.hasMatch(n)) return RowKind.discount;
   if (_service.hasMatch(n)) return RowKind.service;
   if (_tax.hasMatch(n)) return RowKind.tax;
+  if (_itemCount.hasMatch(n)) return RowKind.itemCount;
   if (_total.hasMatch(n) && !_notATotal.hasMatch(n)) return RowKind.total;
   if (_otherCharge.hasMatch(n)) return RowKind.otherCharge;
   if (_header.hasMatch(n)) return RowKind.header;

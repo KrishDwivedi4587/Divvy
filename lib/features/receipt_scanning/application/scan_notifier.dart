@@ -24,6 +24,12 @@ final class ScanDone extends ScanState {
   final ParsedReceipt receipt;
 }
 
+/// This platform cannot read receipts (the browser). Nothing was attempted and
+/// nothing is applied to the draft: the bill is entered by hand.
+final class ScanUnavailable extends ScanState {
+  const ScanUnavailable();
+}
+
 final class ScanFailed extends ScanState {
   const ScanFailed(this.message);
 
@@ -47,10 +53,14 @@ class ScanNotifier extends Notifier<ScanState> {
   void reset() => state = const ScanIdle();
 
   Future<void> scan(String imagePath) async {
+    final recognizer = ref.read(textRecognizerProvider);
+    if (!recognizer.isAvailable) {
+      state = const ScanUnavailable();
+      return;
+    }
     state = const Scanning();
     try {
-      final recognized = await ref
-          .read(textRecognizerProvider)
+      final recognized = await recognizer
           .recognize(imagePath)
           .timeout(ref.read(scanTimeoutProvider));
       final parsed = ref

@@ -27,11 +27,10 @@ dependencies:
   intl: ^0.20.3
   uuid: ^4.6.0
   sqflite_common_ffi_web: ^1.2.2
+  idb_shim: ^2.11.3
 
 dev_dependencies:
   flutter_test:
-    sdk: flutter
-  integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   # Runs real SQLite on the desktop VM so the repositories can be tested

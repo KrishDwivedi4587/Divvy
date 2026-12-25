@@ -53,6 +53,16 @@ List<Widget> reviewNotices({
   switch (scan) {
     case ScanFailed(:final message):
       add(Notice(tone: NoticeTone.error, message: message));
+    case ScanUnavailable():
+      add(
+        const Notice(
+          title: 'Receipts are not read here',
+          message:
+              'Reading a receipt needs Google ML Kit, which is only on the '
+              'Android app. The photo is kept with the bill: add the items '
+              'and charges below.',
+        ),
+      );
     case ScanDone(:final receipt):
       final w = receipt.warnings;
       askingWhichTotal =

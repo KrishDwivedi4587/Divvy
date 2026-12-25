@@ -21,6 +21,9 @@ class MlKitTextRecognizer implements ReceiptTextRecognizer {
   final mlkit.TextRecognizer _recognizer;
 
   @override
+  bool get isAvailable => true;
+
+  @override
   Future<RecognizedText> recognize(String imagePath) async {
     try {
       final result = await _recognizer.processImage(
@@ -42,7 +45,7 @@ class MlKitTextRecognizer implements ReceiptTextRecognizer {
           OcrLine(
             line.text,
             _corners(line),
-            // Only Android reports a per-line confidence; on iOS it is null.
+            // Android reports a per-line confidence for each line.
             confidence: line.confidence,
           ),
         );

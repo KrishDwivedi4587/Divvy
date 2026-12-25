@@ -19,6 +19,7 @@ class AmountToken {
     required this.hasDecimals,
     required this.repaired,
     required this.hasCurrency,
+    this.fused = false,
   });
 
   /// Always non-negative; [negative] carries the sign.
@@ -33,6 +34,19 @@ class AmountToken {
 
   /// Preceded by a currency sign such as Rs or the rupee symbol.
   final bool hasCurrency;
+
+  /// Came from a word that was two amounts printed with no space between them
+  /// ("590.001180.00"), pulled apart by [analyseRow]. Always also [repaired].
+  final bool fused;
+
+  AmountToken asFused() => AmountToken(
+    value: value,
+    negative: negative,
+    hasDecimals: hasDecimals,
+    repaired: true,
+    hasCurrency: hasCurrency,
+    fused: true,
+  );
 
   Paise get signed => negative ? -value : value;
 }
@@ -50,6 +64,12 @@ final RegExp _commaDecimal = RegExp(r'^(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$');
 final RegExp _groupedInteger = RegExp(r'^\d{1,3}(?:,\d{2,3})+$');
 final RegExp _plainInteger = RegExp(r'^\d+$');
 final RegExp _lookalikes = RegExp(r'^[0-9OoIl,.]+$');
+
+/// Two amounts with two decimals each, printed with no space between them: a
+/// narrow price column running into the amount column, as in "590.001180.00".
+/// A real single amount never contains two decimal points, so this cannot
+/// misread one.
+final RegExp _fusedAmounts = RegExp(r'^(\d{1,7}\.\d{2})(\d{1,7}\.\d{2})$');
 
 String _stripSigns(String s, {required void Function() onNegative}) {
   var out = s;
@@ -162,7 +182,22 @@ List<RowWord> analyseRow(String row) {
       pendingCurrency = true;
       continue;
     }
-    words.add(RowWord(text, readAmount(text, afterCurrency: pendingCurrency)));
+    final amount = readAmount(text, afterCurrency: pendingCurrency);
+    if (amount == null) {
+      final fused = _fusedAmounts.firstMatch(text);
+      final first = fused == null ? null : readAmount(fused.group(1)!);
+      final second = fused == null ? null : readAmount(fused.group(2)!);
+      if (fused != null && first != null && second != null) {
+        // Two words, both marked as pulled apart so the item they make is
+        // flagged for the user to check: the split is a good guess, not a fact.
+        words
+          ..add(RowWord(fused.group(1)!, first.asFused()))
+          ..add(RowWord(fused.group(2)!, second.asFused()));
+        pendingCurrency = false;
+        continue;
+      }
+    }
+    words.add(RowWord(text, amount));
     pendingCurrency = false;
   }
   return words;

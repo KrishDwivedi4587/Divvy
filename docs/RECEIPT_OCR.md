@@ -11,14 +11,19 @@ photo ──► text recogniser ──► RecognizedText ──► ReceiptParser
                                                                                        found)
 ```
 
-Nothing leaves the phone. The photo is kept (copied into app storage when the
-bill is saved) so the original can always be opened from the bill.
+Nothing leaves the device. The photo is kept (copied into app storage on Android,
+stored in the browser's IndexedDB in Chrome, when the bill is saved) so the
+original can always be opened from the bill.
+
+Reading itself is **Android only**: Google ML Kit does not exist in a browser. In
+Chrome the photo is still attached to the bill, but nothing is read; see
+[In Chrome](#in-chrome).
 
 ## The steps
 
 | Step | Where | Notes |
 | ---- | ----- | ----- |
-| Capture | `receipt_scanning/data/image_picker_photo_source.dart` | Camera or gallery. JPEG at 85%, **scaled to at most 2000 px wide** (width only, so a tall receipt keeps its legibility). No crop step: a square crop would cut the bottom off a long receipt. |
+| Capture | `receipt_scanning/data/image_picker_photo_source.dart` | Camera or gallery (a file chooser in Chrome). JPEG at 85%, **scaled to at most 2000 px wide** (width only, so a tall receipt keeps its legibility); the same limits are passed on both platforms and the plugin applies them. A photo still over 15 MB after scaling is refused in plain words. No crop step: a square crop would cut the bottom off a long receipt. On Android only the file's path is passed on; in Chrome the bytes are read once and carried with the photo. |
 | Recognise | `receipt_scanning/data/mlkit_text_recognizer.dart` | Google ML Kit, Latin script. Runs on the platform's own thread, so the UI does not freeze. Only lines and their rotated corners are passed on. |
 | Parse | `receipt_scanning/domain/receipt_parser.dart` | A pure function of `RecognizedText`, tested with fixtures instead of a camera. |
 | Apply | `BillDraftNotifier.applyParsed` | Fills the draft with what the parser found. Anything it did not find is left as it was, never invented. |
@@ -41,6 +46,19 @@ no total typed in. Rules around that:
 - **Never a dead end.** If recognition fails, times out (45 s) or finds nothing,
   the user still lands on the review with a plain explanation and manual entry.
   `ScanNotifier` turns every failure into a state; none is thrown at the UI.
+
+## In Chrome
+
+There is no Google ML Kit in a browser, and no fake is put in its place:
+
+- `UnavailableTextRecognizer` reports `isAvailable == false` and reads nothing.
+- The photo screen still shows the photo, says that receipts cannot be read in
+  the browser, and has one button, **Continue**.
+- The review opens with the notice "Receipts are not read here", the photo
+  attached, and empty items to fill in by hand. Nothing is applied to the draft
+  from a read that never happened.
+- The bill saves with its photo, and the photo is shown on the bill and as a
+  thumbnail in the list, exactly as on Android.
 
 ## What the parser does
 
@@ -134,8 +152,8 @@ Stated plainly, because a receipt reader is easy to oversell.
 - **No image pre-processing** (de-skew, contrast) beyond scaling. A tilted photo
   is handled in the geometry, but a blurred or badly lit one is only as good as
   ML Kit's reading of it.
-- **Per-line confidence on iOS.** ML Kit reports it on Android only; the parser's
-  own confidence is used on both.
+- **No reading in Chrome.** Receipts photographed or uploaded in a browser are
+  kept but entered by hand.
 - **Not measured on real receipts at scale.** Accuracy is tested against
   synthetic layouts and one photographed sample. It has not been measured on a
   corpus of real receipts, and there is no figure to quote.

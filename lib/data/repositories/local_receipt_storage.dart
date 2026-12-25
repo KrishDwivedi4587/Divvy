@@ -1,41 +1,42 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
 import '../../features/bills/domain/receipt_storage.dart';
 
-/// Keeps bill photos under `<root>/receipts/`.
+/// Keeps bill photos as files under `<root>/receipts/`: the Android
+/// implementation. The photo the picker wrote is copied, never loaded into
+/// memory.
 class LocalReceiptStorage implements ReceiptStorage {
   LocalReceiptStorage(this._root);
 
   final Directory _root;
 
-  static const String folder = 'receipts';
+  static const String folder = receiptFolder;
 
   Directory get _receipts => Directory(p.join(_root.path, folder));
 
-  /// Rejects absolute paths and anything that climbs out of the receipts
-  /// folder. Stored paths come from our own database, but a path is a path:
-  /// it is checked before it is used to read or delete a file.
-  bool _isSafe(String relative) {
-    if (relative.isEmpty || p.isAbsolute(relative)) return false;
-    final parts = relative.split('/');
-    if (parts.any((s) => s == '..' || s.isEmpty)) return false;
-    return parts.first == folder;
-  }
+  /// A relative path is only used if it is a plain `receipts/<name>` path
+  /// (see [isSafeReceiptPath]) and is not absolute on this platform either.
+  bool _isSafe(String relative) =>
+      isSafeReceiptPath(relative) && !p.isAbsolute(relative);
+
+  File _fileFor(String relative) =>
+      File(p.joinAll([_root.path, ...relative.split('/')]));
 
   @override
   Future<String> save({
-    required String sourcePath,
+    required ReceiptPhoto photo,
     required String billId,
   }) async {
-    final source = File(sourcePath);
+    final source = File(photo.path);
     if (!await source.exists()) {
-      throw FileSystemException('Photo not found', sourcePath);
+      throw FileSystemException('Photo not found', photo.path);
     }
     await _receipts.create(recursive: true);
 
-    final extension = p.extension(sourcePath).toLowerCase();
+    final extension = p.extension(photo.path).toLowerCase();
     final name = '$billId${extension.isEmpty ? '.jpg' : extension}';
     final target = File(p.join(_receipts.path, name));
 
@@ -47,17 +48,29 @@ class LocalReceiptStorage implements ReceiptStorage {
     return '$folder/$name';
   }
 
-  @override
+  /// The absolute path of a stored photo, or null if it is gone or the path is
+  /// not safe. Specific to files: a browser has no such path.
   Future<String?> resolve(String relativePath) async {
     if (!_isSafe(relativePath)) return null;
-    final file = File(p.joinAll([_root.path, ...relativePath.split('/')]));
+    final file = _fileFor(relativePath);
     return await file.exists() ? file.path : null;
+  }
+
+  @override
+  Future<Uint8List?> read(String relativePath) async {
+    if (!_isSafe(relativePath)) return null;
+    final file = _fileFor(relativePath);
+    try {
+      return await file.readAsBytes();
+    } on FileSystemException {
+      return null;
+    }
   }
 
   @override
   Future<bool> delete(String relativePath) async {
     if (!_isSafe(relativePath)) return false;
-    final file = File(p.joinAll([_root.path, ...relativePath.split('/')]));
+    final file = _fileFor(relativePath);
     if (!await file.exists()) return false;
     await file.delete();
     return true;

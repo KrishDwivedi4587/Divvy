@@ -1,6 +1,6 @@
 /// Which SQLite implementation this build uses, chosen at compile time.
 ///
-/// - On iOS and Android (and anywhere else `dart:js_interop` is absent) it is
+/// - On Android (and anywhere else `dart:js_interop` is absent) it is
 ///   `sqflite`: the platform plugin, exactly as before.
 /// - On the web it is `sqflite_common_ffi_web`: SQLite compiled to WebAssembly,
 ///   run in a shared worker and stored in the browser's IndexedDB.

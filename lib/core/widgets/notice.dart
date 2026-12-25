@@ -70,7 +70,9 @@ class Notice extends StatelessWidget {
                           InkWell(
                             onTap: a.onPressed,
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
+                              constraints: const BoxConstraints(
+                                minHeight: Space.minTap,
+                              ),
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 widthFactor: 1,

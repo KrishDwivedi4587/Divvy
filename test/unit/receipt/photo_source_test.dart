@@ -15,7 +15,7 @@ void main() {
       PhotoSource? asked;
       final r = await source((s) async {
         asked = s;
-        return '/tmp/photo.jpg';
+        return const PickedImage('/tmp/photo.jpg');
       }).takePhoto();
 
       expect(asked, PhotoSource.camera);
@@ -60,7 +60,7 @@ void main() {
     });
 
     test('treats an empty path as a failure, not a blank photo', () async {
-      final r = await source((_) async => '').takePhoto();
+      final r = await source((_) async => const PickedImage('')).takePhoto();
       expect((r as PhotoFailed).message, contains('No photo came back'));
     });
   });
@@ -70,7 +70,7 @@ void main() {
       PhotoSource? asked;
       final r = await source((s) async {
         asked = s;
-        return '/tmp/chosen.jpg';
+        return const PickedImage('/tmp/chosen.jpg');
       }).pickFromGallery();
 
       expect(asked, PhotoSource.gallery);
@@ -96,5 +96,39 @@ void main() {
         expect((r as PhotoFailed).message, contains('photo access'));
       },
     );
+  });
+
+  group('web and size handling', () {
+    test('carries the photo bytes when the picker returns them', () async {
+      final r = await source(
+        (_) async => PickedImage('blob:abc', bytes: Uint8List.fromList([1, 2])),
+      ).pickFromGallery();
+
+      expect(r, isA<PhotoPicked>());
+      expect((r as PhotoPicked).bytes, [1, 2]);
+      expect(r.path, 'blob:abc');
+    });
+
+    test('a file photo has no bytes: it is read from its file', () async {
+      final r = await source((_) async => const PickedImage('/tmp/a.jpg'))
+          .pickFromGallery();
+      expect((r as PhotoPicked).bytes, isNull);
+    });
+
+    test(
+      'a photo still huge after scaling is refused in plain words',
+      () async {
+        final r = await source((_) async => throw const PhotoTooLarge())
+            .pickFromGallery();
+
+        expect(r, isA<PhotoFailed>());
+        expect((r as PhotoFailed).message, contains('too large'));
+      },
+    );
+
+    test('the 2000 pixel width limit and the size cap are what was set', () {
+      expect(ImagePickerPhotoSource.maxPhotoWidth, 2000);
+      expect(ImagePickerPhotoSource.maxPhotoBytes, 15 * 1024 * 1024);
+    });
   });
 }

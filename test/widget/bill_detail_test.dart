@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:divvy/data/repositories/local_receipt_storage.dart';
+import 'package:divvy/features/bills/domain/receipt_storage.dart';
 import 'package:divvy/data/repositories/sqlite_bill_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +94,9 @@ void main() {
     final app = (await tester.runAsync(() => makeApp(root: root)))!;
     await tester.runAsync(() async {
       final path = await LocalReceiptStorage(root).save(
-        sourcePath: p.absolute('test/fixtures/receipts/spice_table_photo.jpg'),
+        photo: ReceiptPhoto(
+          path: p.absolute('test/fixtures/receipts/spice_table_photo.jpg'),
+        ),
         billId: 'bill-1',
       );
       await SqliteBillRepository(

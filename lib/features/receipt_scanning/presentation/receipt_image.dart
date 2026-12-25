@@ -1,4 +1,5 @@
-import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,42 +7,97 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../bills/application/bill_draft_notifier.dart';
+import '../../bills/domain/receipt_storage.dart';
+import 'file_image_platform.dart';
 
-/// The absolute path of a stored receipt, or null if the file is missing.
-final storedReceiptProvider = FutureProvider.autoDispose
-    .family<String?, String>(
-      (ref, relativePath) =>
-          ref.watch(receiptStorageProvider).resolve(relativePath),
+/// A stored receipt as an [ImageProvider], on every platform.
+///
+/// It reads the photo's bytes from [ReceiptStorage] (a file on Android,
+/// IndexedDB in a browser) and decodes them, so the widgets that show a stored
+/// receipt never need to know which. It is keyed by the storage and the
+/// receipt's path, which is what lets Flutter's image cache keep the decoded
+/// image across rebuilds and scrolling: a list that scrolls back to a row does
+/// not read or decode its photo again.
+///
+/// Wrap it in [ResizeImage] to decode at a smaller size (a thumbnail), so a
+/// 2000-pixel photo is never held in memory just to fill a 44-pixel box.
+class StoredReceiptProvider extends ImageProvider<StoredReceiptProvider> {
+  const StoredReceiptProvider(this.storage, this.relativePath);
+
+  final ReceiptStorage storage;
+  final String relativePath;
+
+  @override
+  Future<StoredReceiptProvider> obtainKey(ImageConfiguration configuration) =>
+      Future.value(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    StoredReceiptProvider key,
+    ImageDecoderCallback decode,
+  ) {
+    return MultiFrameImageStreamCompleter(
+      codec: _decode(decode),
+      scale: 1,
+      debugLabel: relativePath,
     );
+  }
 
-/// A receipt photo, with loading and "couldn't show it" states so a bad or
-/// missing file never leaves a blank box or throws.
+  Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
+    final bytes = await storage.read(relativePath);
+    if (bytes == null || bytes.isEmpty) {
+      // The image stream turns this into the widget's error state.
+      throw StateError('Receipt photo not found: $relativePath');
+    }
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    return decode(buffer);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoredReceiptProvider &&
+      identical(other.storage, storage) &&
+      other.relativePath == relativePath;
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(storage), relativePath);
+}
+
+/// A photo that has just been picked and is not saved yet, as an
+/// [ImageProvider]: from its bytes in a browser, from its file on Android.
+ImageProvider draftPhotoProvider({required String path, Uint8List? bytes}) =>
+    bytes != null ? MemoryImage(bytes) : fileImage(path);
+
+/// Shows an image with a loading state, and a calm "couldn't show this photo"
+/// instead of an exception if it is missing, corrupted or not an image.
+///
+/// [cacheWidth] decodes the image no wider than that many pixels, which is what
+/// keeps memory low for thumbnails and previews.
 class ReceiptImage extends StatelessWidget {
   const ReceiptImage({
-    required this.path,
+    required this.image,
     this.fit = BoxFit.contain,
     this.cacheWidth,
     this.compact = false,
     super.key,
   });
 
-  /// An absolute file path.
-  final String path;
+  final ImageProvider image;
   final BoxFit fit;
+
+  /// Decode at this width to keep memory down for large photos.
+  final int? cacheWidth;
 
   /// For thumbnails too small to hold the full "couldn't show this photo"
   /// message: a failure shows just an icon.
   final bool compact;
 
-  /// Decode at this width to keep memory down for large photos.
-  final int? cacheWidth;
-
   @override
   Widget build(BuildContext context) {
-    return Image.file(
-      File(path),
+    return Image(
+      image: ResizeImage.resizeIfNeeded(cacheWidth, null, image),
       fit: fit,
-      cacheWidth: cacheWidth,
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, loadedSync) {
         if (loadedSync || frame != null) return child;
@@ -63,6 +119,33 @@ class ReceiptImage extends StatelessWidget {
               ),
             )
           : const ReceiptUnavailable(),
+    );
+  }
+}
+
+/// The photo on the bill being built (not saved yet).
+class DraftReceiptImage extends ConsumerWidget {
+  const DraftReceiptImage({
+    this.fit = BoxFit.contain,
+    this.cacheWidth,
+    this.compact = false,
+    super.key,
+  });
+
+  final BoxFit fit;
+  final int? cacheWidth;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = ref.watch(billDraftProvider.select((d) => d.imagePath));
+    final bytes = ref.watch(billDraftProvider.select((d) => d.imageBytes));
+    if (path == null) return const ReceiptUnavailable();
+    return ReceiptImage(
+      image: draftPhotoProvider(path: path, bytes: bytes),
+      fit: fit,
+      cacheWidth: cacheWidth,
+      compact: compact,
     );
   }
 }
@@ -94,7 +177,7 @@ class ReceiptUnavailable extends StatelessWidget {
   }
 }
 
-/// A stored receipt by its relative path: resolves the file, then shows it.
+/// A saved bill's receipt, by its relative path.
 class StoredReceiptImage extends ConsumerWidget {
   const StoredReceiptImage({
     required this.relativePath,
@@ -109,21 +192,23 @@ class StoredReceiptImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(storedReceiptProvider(relativePath))
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => const ReceiptUnavailable(),
-          data: (path) => path == null
-              ? const ReceiptUnavailable()
-              : ReceiptImage(path: path, fit: fit, cacheWidth: cacheWidth),
-        );
+    return ReceiptImage(
+      image: StoredReceiptProvider(
+        ref.watch(receiptStorageProvider),
+        relativePath,
+      ),
+      fit: fit,
+      cacheWidth: cacheWidth,
+    );
   }
 }
 
 /// A small receipt preview for list rows. A bill without a photo (or whose
 /// photo is missing) gets a quiet placeholder of the same size, so every row
 /// lines up and nothing ever shows an error box at this size.
+///
+/// The photo is decoded at thumbnail size (three times the box, for dense
+/// screens), never at full size.
 class ReceiptThumb extends ConsumerWidget {
   const ReceiptThumb({this.relativePath, this.width = 44, super.key});
 
@@ -141,21 +226,17 @@ class ReceiptThumb extends ConsumerWidget {
     final path = relativePath;
     final Widget child = path == null
         ? placeholder
-        : ref
-              .watch(storedReceiptProvider(path))
-              .maybeWhen(
-                data: (file) => file == null
-                    ? placeholder
-                    : Image.file(
-                        File(file),
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        cacheWidth: (width * 3).round(),
-                        excludeFromSemantics: true,
-                        errorBuilder: (_, _, _) => placeholder,
-                      ),
-                orElse: () => const SizedBox.shrink(),
-              );
+        : Image(
+            image: ResizeImage.resizeIfNeeded(
+              (width * 3).round(),
+              null,
+              StoredReceiptProvider(ref.watch(receiptStorageProvider), path),
+            ),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => placeholder,
+          );
     return ExcludeSemantics(
       child: Container(
         width: width,

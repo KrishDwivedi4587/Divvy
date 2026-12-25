@@ -7,11 +7,9 @@ import '../../../../core/widgets/expandable_card.dart';
 import '../../../receipt_scanning/presentation/receipt_image.dart';
 
 /// A small receipt thumbnail that opens the full-size viewer, kept compact so
-/// the items stay on screen.
+/// the items stay on screen. It shows the photo on the bill being built.
 class PhotoStrip extends StatelessWidget {
-  const PhotoStrip({required this.path, super.key});
-
-  final String path;
+  const PhotoStrip({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +19,7 @@ class PhotoStrip extends StatelessWidget {
       button: true,
       label: 'Receipt photo. Tap to view full screen.',
       child: GestureDetector(
-        onTap: () => ReceiptViewer.show(context, ReceiptImage(path: path)),
+        onTap: () => ReceiptViewer.show(context, const DraftReceiptImage()),
         child: AppCard(
           padding: const EdgeInsets.all(Space.md),
           child: Row(
@@ -33,8 +31,7 @@ class PhotoStrip extends StatelessWidget {
                   height: 56,
                   child: ColoredBox(
                     color: c.surfaceMuted,
-                    child: ReceiptImage(
-                      path: path,
+                    child: const DraftReceiptImage(
                       fit: BoxFit.cover,
                       cacheWidth: 200,
                       compact: true,

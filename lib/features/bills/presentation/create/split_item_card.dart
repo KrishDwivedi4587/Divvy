@@ -119,7 +119,8 @@ class _Chip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          constraints: const BoxConstraints(minHeight: Space.minTap - 8),
+          // A compact chip: denser than a full-size tap target by design.
+          constraints: const BoxConstraints(minHeight: 36),
           padding: EdgeInsets.fromLTRB(
             tone == null ? Space.md : 6,
             6,

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:divvy/data/database/app_database.dart';
+import 'package:divvy/data/repositories/local_receipt_storage.dart';
+import 'package:divvy/features/bills/domain/receipt_storage.dart';
 import 'package:divvy/features/receipt_scanning/application/scan_notifier.dart';
 import 'package:divvy/features/receipt_scanning/domain/receipt_photo_source.dart';
 import 'package:divvy/features/receipt_scanning/domain/recognized_text.dart';
@@ -14,7 +16,18 @@ import 'test_database.dart';
 
 /// A recogniser that returns what it is told, or throws what it is told.
 class FakeTextRecognizer implements ReceiptTextRecognizer {
-  FakeTextRecognizer({this.result, this.error, this.delay});
+  FakeTextRecognizer({
+    this.result,
+    this.error,
+    this.delay,
+    this.available = true,
+  });
+
+  /// False to behave like the browser, where nothing can read a receipt.
+  final bool available;
+
+  @override
+  bool get isAvailable => available;
 
   RecognizedText? result;
   Object? error;
@@ -76,6 +89,7 @@ Future<TestApp> makeApp({
   String? databasePath,
   Directory? root,
   Duration? scanTimeout,
+  ReceiptStorage? storage,
 }) async {
   final db = await openTestDatabase(path: databasePath);
   final dir = root ?? makeTempDir('divvy_app_');
@@ -86,7 +100,9 @@ Future<TestApp> makeApp({
     retry: (_, _) => null,
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
-      receiptRootProvider.overrideWithValue(dir),
+      receiptStorageProvider.overrideWithValue(
+        storage ?? LocalReceiptStorage(dir),
+      ),
       clockProvider.overrideWithValue(fixedClock(now)),
       idGeneratorProvider.overrideWithValue(sequentialIds('id')),
       textRecognizerProvider.overrideWithValue(fakeRecognizer),

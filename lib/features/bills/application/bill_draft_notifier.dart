@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/currency.dart';
@@ -47,7 +49,10 @@ class BillDraftNotifier extends Notifier<BillDraft> {
 
   // ---- photo and receipt ------------------------------------------------
 
-  void setPhoto(String path) => state = state.copyWith(imagePath: path);
+  /// Puts a picked photo on the draft. [bytes] is given only where there is no
+  /// file to read (the browser).
+  void setPhoto(String path, {Uint8List? bytes}) =>
+      state = state.copyWith(imagePath: path, imageBytes: bytes);
 
   void clearPhoto() =>
       state = state.copyWith(clearImage: true, clearOcrText: true);

@@ -106,8 +106,9 @@ class BillRecord {
   final Map<String, List<String>> assignments;
   final List<Adjustment> adjustments;
 
-  /// Relative to the app's documents directory, never absolute: the absolute
-  /// path of an iOS app container changes between installs and updates.
+  /// Relative to the storage root (`receipts/<billId>.jpg`), never absolute:
+  /// an absolute path would go stale when the app folder moves, and means
+  /// nothing in a browser, where the photo is kept in IndexedDB.
   final String? receiptPath;
 
   /// The raw text recognised from the receipt, kept for correction and debugging.

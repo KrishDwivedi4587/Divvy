@@ -1,59 +1,50 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+# Dart and Flutter
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+app.*.symbols
+app.*.map.json
+.widget_preview/
+migrate_working_dir/
+**/doc/api/
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+*.class
+*.log
+*.pyc
+*.swp
 
-# dependencies
-node_modules/
-
-# Expo
-.expo/
-dist/
-web-build/
-expo-env.d.ts
-
-# Native
+# Android build output and signing material
 .kotlin/
-*.orig.*
+/android/app/debug
+/android/app/profile
+/android/app/release
 *.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
-*.pem
-
-# local env files
-.env*.local
-
-# typescript
-*.tsbuildinfo
-
-example
-
-
-# ── Divvy additions (Unit B) ──────────────────────────────
-# Roadmap §14 requires .env and *.keystore; the template covered
-# neither a bare `.env` (only `.env*.local`) nor `*.keystore`.
-
-# Environment files (keep a committed .env.example if we ever add one)
-.env
-.env.*
-!.env.example
-
-# Android signing + build outputs (local EAS/Gradle artifacts)
 *.keystore
 *.apk
 *.aab
 
-# Windows OS files
+# Secrets and environment files (keep a committed .env.example if one is added)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE files
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Operating system files
+.DS_Store
 Thumbs.db
 ehthumbs.db
 
@@ -63,35 +54,3 @@ ehthumbs.db
 CLAUDE.md
 AGENTS.md
 submission/
-
-# ── Flutter ───────────────────────────────────────────────
-*.class
-*.log
-*.pyc
-*.swp
-.DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
-*.iml
-*.ipr
-*.iws
-.idea/
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
-/coverage/
-app.*.symbols
-app.*.map.json
-/android/app/debug
-/android/app/profile
-/android/app/release
-.widget_preview/

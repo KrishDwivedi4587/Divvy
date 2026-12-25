@@ -40,9 +40,9 @@ class BillService {
 
     final id = _newId();
     String? receiptPath;
-    final image = draft.imagePath;
-    if (image != null) {
-      receiptPath = await _storage.save(sourcePath: image, billId: id);
+    final photo = draft.photo;
+    if (photo != null) {
+      receiptPath = await _storage.save(photo: photo, billId: id);
     }
 
     try {

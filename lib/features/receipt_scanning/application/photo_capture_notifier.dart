@@ -49,8 +49,8 @@ class PhotoCaptureNotifier extends Notifier<CaptureState> {
         : await photos.pickFromGallery();
 
     switch (result) {
-      case PhotoPicked(:final path):
-        ref.read(billDraftProvider.notifier).setPhoto(path);
+      case PhotoPicked(:final path, :final bytes):
+        ref.read(billDraftProvider.notifier).setPhoto(path, bytes: bytes);
         // A new photo makes any earlier scan stale.
         ref.read(scanProvider.notifier).reset();
         state = const CaptureState();

@@ -10,6 +10,7 @@ import '../../../../core/widgets/dialogs.dart';
 import '../../../../core/widgets/screen_scaffold.dart';
 import '../../../../core/widgets/states.dart';
 import '../../../../core/widgets/step_progress.dart';
+import '../../../../shared/providers/app_providers.dart';
 import '../../../../shared/providers/data_providers.dart';
 import '../../../account/domain/app_settings.dart';
 import '../../../receipt_scanning/application/photo_capture_notifier.dart';
@@ -27,6 +28,11 @@ import '../../application/bill_draft_notifier.dart';
 /// tap here. The buttons remain for the other paths: retaking or replacing the
 /// photo, reading it again, skipping to manual entry, and reading by hand when
 /// the "Read receipts automatically" preference is off.
+///
+/// Where nothing can read a receipt (the browser, which has no Google ML Kit),
+/// the photo is still attached to the bill and shown here, but nothing is
+/// read: the one button continues to entering the items by hand, and the review
+/// says why.
 class PreviewScreen extends ConsumerStatefulWidget {
   const PreviewScreen({super.key});
 
@@ -55,6 +61,7 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
     final path = ref.read(billDraftProvider).imagePath;
     if (path == null ||
         path == _autoRead ||
+        !ref.read(textRecognizerProvider).isAvailable ||
         !settings.autoReadReceipts ||
         ref.read(scanProvider) is! ScanIdle ||
         ref.read(photoCaptureProvider).busy) {
@@ -66,7 +73,9 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
 
   Future<void> _read(String path) async {
     final draft = ref.read(billDraftProvider);
-    if (draft.items.isNotEmpty) {
+    // Reading replaces the items; where nothing is read, nothing is replaced.
+    if (ref.read(textRecognizerProvider).isAvailable &&
+        draft.items.isNotEmpty) {
       final ok = await confirmAction(
         context,
         title: 'Read the receipt again?',
@@ -96,6 +105,7 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
     final c = context.colors;
     final path = ref.watch(billDraftProvider.select((d) => d.imagePath));
     final scan = ref.watch(scanProvider);
+    final readable = ref.watch(textRecognizerProvider).isAvailable;
     final scanning = scan is Scanning;
     final capture = ref.watch(photoCaptureProvider);
     final locked = scanning || capture.busy;
@@ -119,27 +129,34 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppButton(
-            label: scanning
-                ? 'Reading your receipt…'
-                : scan is ScanIdle
-                ? 'Read receipt'
-                : 'Read again',
-            icon: Icons.document_scanner_outlined,
-            loading: scanning,
-            onPressed: locked ? null : () => _read(path),
-          ),
-          const SizedBox(height: Space.xs),
-          AppButton(
-            label: 'Skip, enter details by hand',
-            kind: AppButtonKind.text,
-            onPressed: locked ? null : _skip,
-          ),
+          if (readable) ...[
+            AppButton(
+              label: scanning
+                  ? 'Reading your receipt…'
+                  : scan is ScanIdle
+                  ? 'Read receipt'
+                  : 'Read again',
+              icon: Icons.document_scanner_outlined,
+              loading: scanning,
+              onPressed: locked ? null : () => _read(path),
+            ),
+            const SizedBox(height: Space.xs),
+            AppButton(
+              label: 'Skip, enter details by hand',
+              kind: AppButtonKind.text,
+              onPressed: locked ? null : _skip,
+            ),
+          ] else
+            AppButton(
+              label: 'Continue',
+              icon: Icons.arrow_forward_rounded,
+              onPressed: locked ? null : () => _read(path),
+            ),
         ],
       ),
       children: [
         GestureDetector(
-          onTap: () => ReceiptViewer.show(context, ReceiptImage(path: path)),
+          onTap: () => ReceiptViewer.show(context, const DraftReceiptImage()),
           child: Semantics(
             button: true,
             label: 'Photo of your receipt. Tap to view full screen.',
@@ -154,7 +171,7 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ReceiptImage(path: path, cacheWidth: 1400),
+                  const DraftReceiptImage(cacheWidth: 1400),
                   if (scanning) const ScanSweep(),
                 ],
               ),
@@ -165,7 +182,10 @@ class _PreviewScreenState extends ConsumerState<PreviewScreen> {
         Text(
           scanning
               ? 'Reading the items, prices and totals…'
-              : 'Tap the photo to zoom. Check the prices are readable.',
+              : readable
+              ? 'Tap the photo to zoom. Check the prices are readable.'
+              : 'Tap the photo to zoom. Receipts cannot be read in the '
+                    'browser, so you will enter the items yourself next.',
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: c.textSecondary),
           textAlign: TextAlign.center,

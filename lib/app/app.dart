@@ -45,10 +45,8 @@ class _DivvyAppState extends ConsumerState<DivvyApp> {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
-            // Android: the icon colour. iOS: the brightness of the *content
-            // behind* the bar, so it is the opposite way round.
+            // The icon colour: light icons on a dark page, dark on a light one.
             statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-            statusBarBrightness: dark ? Brightness.dark : Brightness.light,
             systemNavigationBarColor: Colors.transparent,
           ),
           child: child ?? const SizedBox.shrink(),

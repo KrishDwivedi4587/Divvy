@@ -5,6 +5,8 @@
 /// imports, so all of this is unit-tested without a screen.
 library;
 
+import 'dart:typed_data';
+
 import '../../../core/utils/currency.dart';
 import '../../people/domain/person_rules.dart';
 import 'engine/money.dart';
@@ -12,6 +14,7 @@ import 'engine/settle.dart';
 import 'models/bill.dart';
 import 'models/bill_record.dart';
 import 'models/settlement.dart';
+import 'receipt_storage.dart';
 
 /// A line on the receipt while it is being reviewed.
 class DraftItem {
@@ -128,6 +131,7 @@ class BillDraft {
     required this.billDate,
     required this.currency,
     this.imagePath,
+    this.imageBytes,
     this.ocrText,
     this.merchant = '',
     this.items = const [],
@@ -140,8 +144,21 @@ class BillDraft {
     this.payerId,
   });
 
-  /// The photo as picked (a temporary file); copied into app storage on save.
+  /// The photo as picked. On Android a temporary file, copied into app storage
+  /// on save; in a browser a label only, with the photo itself in [imageBytes].
   final String? imagePath;
+
+  /// The photo's bytes, held only where there is no file to read it from (the
+  /// browser). Null on Android, so a photo is never loaded into memory there
+  /// just to be shown or saved.
+  final Uint8List? imageBytes;
+
+  /// The photo, ready to hand to [ReceiptStorage.save], or null if none.
+  ReceiptPhoto? get photo {
+    final path = imagePath;
+    return path == null ? null : ReceiptPhoto(path: path, bytes: imageBytes);
+  }
+
   final String? ocrText;
   final String merchant;
   final DateTime billDate;
@@ -178,6 +195,7 @@ class BillDraft {
 
   BillDraft copyWith({
     String? imagePath,
+    Uint8List? imageBytes,
     bool clearImage = false,
     String? ocrText,
     bool clearOcrText = false,
@@ -197,6 +215,10 @@ class BillDraft {
   }) {
     return BillDraft(
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
+      // A new path brings its own bytes (or none): never keep the old photo's.
+      imageBytes: clearImage
+          ? null
+          : (imagePath == null ? this.imageBytes : imageBytes),
       ocrText: clearOcrText ? null : (ocrText ?? this.ocrText),
       merchant: merchant ?? this.merchant,
       billDate: billDate ?? this.billDate,

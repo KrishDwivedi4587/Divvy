@@ -67,6 +67,87 @@ String _cleanName(Iterable<String> words) {
 
 int _letters(String s) => RegExp(r'\p{L}', unicode: true).allMatches(s).length;
 
+/// Whether [rate] x [quantity] makes [total], allowing for a unit price that
+/// was rounded to the paisa when printed: 3 x 66.67 is 200.01, yet the line
+/// says 200.00. Rounding cannot be out by more than one paisa per unit.
+bool _rateFits(int rate, int quantity, int total) =>
+    (rate * quantity - total).abs() <= quantity;
+
+/// The start of a row that belongs to the summary block, not to an item's name.
+final RegExp _summaryFragment = RegExp(
+  r'^(sub|total|grand|net|amount|balance|round|service|tax|cgst|sgst|igst|'
+  r'gst|vat|discount|tip|paid|payment|cash|card|upi)\b',
+);
+
+/// A detail line under an item: "Extras: Grilled Chicken - 2x100 =".
+final RegExp _extrasPrefix = RegExp(
+  r'^extras?\s*[:\-]\s*',
+  caseSensitive: false,
+);
+
+/// The "- 2x100 = 200" tail of an extras line: a quantity, a price and the line
+/// total, already on the item's own row.
+final RegExp _extrasTail = RegExp(
+  r'\s*[-\u2013]\s*\d+\s*[x\u00d7]\s*\d+(?:\.\d+)?\s*=?\s*\d*(?:\.\d+)?\s*$',
+);
+
+/// Joins a text-only row to the item above it, or returns null if it is not
+/// that.
+///
+/// Receipts wrap a long name onto a second line ("Burnt Basque" / "Cheesecake")
+/// and some printers add a detail line under an item ("Extra" / "Extras:
+/// Grilled Chicken - 2x100 = 200"). Neither carries an amount of its own, so
+/// both used to be dropped, leaving "Extra" three times with nothing to tell
+/// them apart.
+///
+/// It is deliberately cautious, because gluing the wrong text onto an item is
+/// worse than leaving a name short:
+///  - the row must have no amount, and be mostly letters;
+///  - it must not look like the start of the totals ("Sub", "Total", "CGST");
+///  - if the row after it is only numbers, this is a name printed above its
+///    price, a different layout, and is left alone;
+///  - the result must stay a sensible length.
+ParsedItem? _withWrappedName(
+  ParsedItem item,
+  _Row row,
+  _Row? next,
+  bool usesDecimals,
+) {
+  if (row.words.any((w) => _usable(w, usesDecimals))) return null;
+  final text = row.text.trim();
+  final compact = text.replaceAll(RegExp(r'\s'), '');
+  if (compact.isEmpty || _letters(text) < 2) return null;
+  if (_letters(text) / compact.length < 0.5) return null;
+  if (_summaryFragment.hasMatch(normaliseLabel(text))) return null;
+  if (next != null &&
+      next.words.any((w) => _usable(w, usesDecimals)) &&
+      !next.words.any((w) => _letters(w.text) >= 2)) {
+    return null;
+  }
+
+  final extras = _extrasPrefix.firstMatch(text);
+  final String name;
+  if (extras != null) {
+    final detail = _cleanName(
+      text.substring(extras.end).replaceFirst(_extrasTail, '').split(' '),
+    );
+    if (detail.isEmpty) return null;
+    name = '${item.name}: $detail';
+  } else {
+    name = '${item.name} ${_cleanName(text.split(' '))}';
+  }
+  if (name.length > 60) return null;
+
+  return ParsedItem(
+    name: name,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    lineTotal: item.lineTotal,
+    confidence: item.confidence,
+    sourceText: '${item.sourceText}\n${row.text}',
+  );
+}
+
 ParsedItem? _parseItem(_Row row, bool usesDecimals) {
   final words = row.words;
   // The name starts at the first word with real letters. Numbers before it are
@@ -117,7 +198,7 @@ ParsedItem? _parseItem(_Row row, bool usesDecimals) {
     final n = int.parse(first);
     final fits =
         n >= 1 &&
-        (rate != null ? rate.value.value * n == total : total % n == 0);
+        (rate != null ? _rateFits(rate.value.value, n, total) : total % n == 0);
     if (fits && n > 1) {
       qty = n;
       label.removeAt(0);
@@ -145,9 +226,11 @@ ParsedItem? _parseItem(_Row row, bool usesDecimals) {
       label.length > 1 &&
       _smallInt.hasMatch(label.last)) {
     final n = int.parse(label.last);
-    if (n >= 1 && rate.value.value * n == total) {
+    if (n >= 1 && _rateFits(rate.value.value, n, total)) {
       qty = n;
       label.removeLast();
+      // Printed prices that only match to within rounding are a little less sure.
+      if (rate.value.value * n != total) confidence -= 0.05;
     }
   }
   // A rate beside a total that is a whole multiple of it.
@@ -164,6 +247,8 @@ ParsedItem? _parseItem(_Row row, bool usesDecimals) {
   if (letters < 2) return null;
 
   if (amount.repaired) confidence -= 0.2;
+  // A unit price pulled out of a fused word is a guess too.
+  if (rate != null && rate.repaired) confidence -= 0.1;
   if (letters < 3) confidence -= 0.25;
   if (letters / name.length < 0.5) confidence -= 0.2;
   if (RegExp(r'\p{L}\p{N}|\p{N}\p{L}', unicode: true).hasMatch(name)) {
@@ -184,6 +269,7 @@ ParsedItem? _parseItem(_Row row, bool usesDecimals) {
 }
 
 const Set<RowKind> _summaryKinds = {
+  RowKind.itemCount,
   RowKind.subtotal,
   RowKind.total,
   RowKind.tax,
@@ -260,7 +346,11 @@ class ReceiptParser {
     var inSummary = false;
     Paise? firstSummaryItemsSum;
 
-    for (final row in rows) {
+    // Whether the row just read was an item, so the next row may be its wrapped
+    // name or detail line.
+    var nameMayWrap = false;
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
       final isSummaryRow = _summaryKinds.contains(row.kind);
       final hasAmount = row.words.any((w) => w.amount != null);
 
@@ -270,10 +360,23 @@ class ReceiptParser {
       }
 
       if (!inSummary) {
+        var wasItem = false;
         if (row.kind == RowKind.item) {
           final item = _parseItem(row, usesDecimals);
-          if (item != null) items.add(item);
+          if (item != null) {
+            items.add(item);
+            wasItem = true;
+          } else if (nameMayWrap && items.isNotEmpty) {
+            final joined = _withWrappedName(
+              items.last,
+              row,
+              i + 1 < rows.length ? rows[i + 1] : null,
+              usesDecimals,
+            );
+            if (joined != null) items[items.length - 1] = joined;
+          }
         }
+        nameMayWrap = wasItem;
         continue;
       }
 
@@ -412,6 +515,14 @@ class ReceiptParser {
     required Paise itemsSum,
   }) {
     switch (row.kind) {
+      case RowKind.itemCount:
+        // "Total Qty: 2   470.00". Where the printer splits "Sub Total" over
+        // two lines, this row is the only place the subtotal's amount shows up.
+        // It only fills a gap: a labelled subtotal already found wins.
+        final last = row.words
+            .where((w) => w.amount != null && w.amount!.hasDecimals)
+            .lastOrNull;
+        if (last != null) onSubtotal(last.amount!.value);
       case RowKind.subtotal || RowKind.total:
         final last = row.words.where((w) => w.amount != null).lastOrNull;
         if (last == null) return;

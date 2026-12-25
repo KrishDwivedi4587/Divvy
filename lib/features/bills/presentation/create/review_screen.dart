@@ -207,7 +207,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       ),
       children: [
         if (draft.imagePath != null) ...[
-          PhotoStrip(path: draft.imagePath!),
+          const PhotoStrip(),
           const SizedBox(height: Space.lg),
         ],
         ...reviewNotices(

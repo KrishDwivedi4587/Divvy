@@ -10,8 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'app_container.dart';
 
-/// iPhone 17 logical size (402 x 874 pt); close enough that layouts are judged
-/// at a real phone width.
+/// A large modern phone's logical size (402 x 874 dp), so layouts are judged at
+/// a real phone width. The layout tests also cover the Galaxy Note 9 (360 x 740).
 const Size phoneSize = Size(402, 874);
 
 final GlobalKey _captureKey = GlobalKey();

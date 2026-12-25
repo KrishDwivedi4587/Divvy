@@ -18,6 +18,9 @@ void main() {
     expect(find.text('Upload from gallery'), findsOneWidget);
     expect(find.text('Enter details manually'), findsOneWidget);
     expect(find.text('Step 1 of 5 · Receipt'), findsOneWidget);
+    // Where reading works (Android), the screen says so.
+    expect(find.textContaining('Divvy reads the items'), findsOneWidget);
+    expect(find.textContaining('cannot be read'), findsNothing);
     await screenshot(tester, 'create_source');
   });
 

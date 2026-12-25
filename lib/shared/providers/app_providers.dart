@@ -1,10 +1,8 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/ids.dart';
 import '../../data/database/app_database.dart';
-import '../../data/repositories/local_receipt_storage.dart';
 import '../../data/repositories/sqlite_bill_repository.dart';
 import '../../data/repositories/sqlite_people_repository.dart';
 import '../../data/repositories/sqlite_settings_repository.dart';
@@ -15,6 +13,7 @@ import '../../features/bills/domain/receipt_storage.dart';
 import '../../features/people/domain/people_repository.dart';
 import '../../features/receipt_scanning/data/image_picker_photo_source.dart';
 import '../../features/receipt_scanning/data/mlkit_text_recognizer.dart';
+import '../../features/receipt_scanning/data/unavailable_text_recognizer.dart';
 import '../../features/receipt_scanning/domain/receipt_parser.dart';
 import '../../features/receipt_scanning/domain/receipt_photo_source.dart';
 import '../../features/receipt_scanning/domain/text_recognizer.dart';
@@ -23,11 +22,6 @@ import '../../features/receipt_scanning/domain/text_recognizer.dart';
 /// override it with an in-memory database.
 final appDatabaseProvider = Provider<AppDatabase>(
   (ref) => throw UnimplementedError('appDatabaseProvider must be overridden'),
-);
-
-/// The folder bill photos live under.
-final receiptRootProvider = Provider<Directory>(
-  (ref) => throw UnimplementedError('receiptRootProvider must be overridden'),
 );
 
 final clockProvider = Provider<Clock>((ref) => systemClock);
@@ -49,8 +43,12 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
   (ref) => SqliteSettingsRepository(ref.watch(appDatabaseProvider).db),
 );
 
+/// Where bill photos are kept. `main` overrides this with the platform's own
+/// (files on Android, IndexedDB in a browser); tests override it with a
+/// temporary folder or an in-memory store.
 final receiptStorageProvider = Provider<ReceiptStorage>(
-  (ref) => LocalReceiptStorage(ref.watch(receiptRootProvider)),
+  (ref) =>
+      throw UnimplementedError('receiptStorageProvider must be overridden'),
 );
 
 final billServiceProvider = Provider<BillService>(
@@ -66,7 +64,10 @@ final photoSourceProvider = Provider<ReceiptPhotoSource>(
   (ref) => ImagePickerPhotoSource(),
 );
 
+/// Google ML Kit on Android. The browser has none, so it gets a recogniser that
+/// reports itself unavailable, and the user enters the bill by hand.
 final textRecognizerProvider = Provider<ReceiptTextRecognizer>((ref) {
+  if (kIsWeb) return const UnavailableTextRecognizer();
   final recognizer = MlKitTextRecognizer();
   ref.onDispose(recognizer.dispose);
   return recognizer;

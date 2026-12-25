@@ -27,9 +27,9 @@ class DivvyBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        // Tab labels stop growing at 1.2x, as iOS does for its own tab bars: a
-        // five-item bar cannot hold larger text, and the labels sit beside
-        // icons that already say what each tab is.
+        // Tab labels stop growing at 1.2x: a five-item bar cannot hold larger
+        // text, and the labels sit beside icons that already say what each tab
+        // is.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
           child: SizedBox(

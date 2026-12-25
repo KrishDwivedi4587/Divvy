@@ -6,19 +6,26 @@
 /// the UI can give each one a proper message instead of a blank screen.
 library;
 
+import 'dart:typed_data';
+
 enum PhotoSource { camera, gallery }
 
 sealed class PhotoResult {
   const PhotoResult();
 }
 
-/// A photo was chosen. [path] is a temporary file the plugin wrote; it is
-/// copied into app storage only if the bill is saved.
+/// A photo was chosen.
+///
+/// On Android [path] is a temporary file the plugin wrote, and [bytes] is null:
+/// the file is read by the recogniser and copied into app storage only if the
+/// bill is saved. In a browser there is no file, so [bytes] holds the photo
+/// (already scaled by the picker) and [path] is only a label.
 final class PhotoPicked extends PhotoResult {
-  const PhotoPicked(this.path, this.source);
+  const PhotoPicked(this.path, this.source, {this.bytes});
 
   final String path;
   final PhotoSource source;
+  final Uint8List? bytes;
 }
 
 /// The user closed the camera or picker without choosing anything.
@@ -26,8 +33,8 @@ final class PhotoCancelled extends PhotoResult {
   const PhotoCancelled();
 }
 
-/// The operating system refused camera access. On iOS the prompt is shown only
-/// once, so after a refusal the only way back is Settings.
+/// The operating system refused camera access. After a refusal Android does
+/// not always ask again, so the way back is the app's permission settings.
 final class PhotoDenied extends PhotoResult {
   const PhotoDenied();
 }

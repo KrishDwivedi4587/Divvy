@@ -205,7 +205,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
         ),
         if (draft.imagePath != null) ...[
           const SizedBox(height: Space.xl),
-          PhotoStrip(path: draft.imagePath!),
+          const PhotoStrip(),
         ],
       ],
     );

@@ -87,10 +87,7 @@ abstract final class AppTheme {
       highlightColor: Colors.transparent,
       dividerTheme: DividerThemeData(color: c.border, space: 1, thickness: 1),
       pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-        },
+        builders: {TargetPlatform.android: CupertinoPageTransitionsBuilder()},
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,

@@ -1,10 +1,13 @@
 # Architecture
 
-Divvy is a Flutter app that works entirely on the phone: no backend, no
-accounts, nothing uploaded. This document describes how it is put together and
-why. It describes what exists in the repository; the calculation rules are in
-[CALCULATION_ENGINE.md](CALCULATION_ENGINE.md) and the receipt pipeline in
-[RECEIPT_OCR.md](RECEIPT_OCR.md).
+Divvy is a Flutter app that works entirely on the device: no backend, no
+accounts, nothing uploaded. It targets **Android** (the primary platform, tested
+against a Samsung Galaxy Note 9) and **Chrome** (for development, previews and
+demonstrations). This document describes how it is put together and why. It
+describes what exists in the repository; the calculation rules are in
+[CALCULATION_ENGINE.md](CALCULATION_ENGINE.md), the receipt pipeline in
+[RECEIPT_OCR.md](RECEIPT_OCR.md), the browser build in [WEB.md](WEB.md) and
+running on a phone in [ANDROID.md](ANDROID.md).
 
 ## Principles
 
@@ -15,8 +18,10 @@ why. It describes what exists in the repository; the calculation rules are in
 2. **Dependencies point inward.** Screens depend on state, state on repositories,
    repositories on the domain. The domain depends on nothing.
 3. **Platform code is behind an interface.** The camera, the text recogniser and
-   file storage are each an interface in the domain with one real implementation
-   in `data/`. Tests supply fakes, so no test needs a device.
+   receipt storage are each an interface in the domain. Where Android and Chrome
+   differ, each has its own implementation in `data/`, chosen at compile time by
+   a conditional import (see [Platforms](#platforms)). Tests supply fakes, so no
+   test needs a device.
 4. **Nothing is faked.** There is no demo data in the product. An empty database
    shows empty states.
 
@@ -27,11 +32,11 @@ why. It describes what exists in the repository; the calculation rules are in
 | Framework           | Flutter 3.47 / Dart 3.13, Material 3 with a custom theme       |
 | Navigation          | `go_router` 18 (`StatefulShellRoute` for the tabs)             |
 | State management    | `flutter_riverpod` 3 (`Notifier`, `AsyncNotifier`, families)   |
-| Camera and gallery  | `image_picker` 1.2                                             |
-| OCR                 | `google_mlkit_text_recognition` 0.17 (on-device)               |
-| Database            | SQLite via `sqflite` 2.4                                       |
-| Files               | `path_provider`, `path`                                        |
-| Formatting, ids     | `intl`, `uuid`                                                 |
+| Camera and gallery  | `image_picker` 1.2 (Android and browser)                       |
+| OCR                 | `google_mlkit_text_recognition` 0.17 (Android only, on-device) |
+| Database            | SQLite: `sqflite` 2.4 (Android), `sqflite_common_ffi_web` (Chrome) |
+| Receipt photos      | files via `path_provider` (Android), IndexedDB via `idb_shim` (Chrome) |
+| Formatting, ids     | `intl`, `uuid`, `path`                                         |
 | Tests               | `flutter_test`, `sqflite_common_ffi` (dev)                     |
 
 `sqflite_common_ffi` is a dev dependency only: it lets the real SQLite run on a
@@ -55,22 +60,25 @@ lib/
     utils/                  currency formatting, dates, decimal input, ids
     widgets/                shared widgets (button, card, avatar, notice, ...)
   data/
-    database/               schema, migrations, AppDatabase
-    repositories/           SQLite repositories, local receipt storage
+    database/               schema, migrations, AppDatabase, platform factory
+    repositories/           SQLite repositories, receipt storage (file, browser)
   features/
     bills/                  the engine, the draft, saving, detail, the create flow
       domain/engine/        money, split, apportion, settle (pure Dart)
       domain/models/        Bill, Settlement, BillRecord (pure Dart)
       application/          draft notifier, BillService
       presentation/         create/ (5 steps) and detail/
-    receipt_scanning/       recognition, the parser, photo capture
+    receipt_scanning/       recognition, the parser, photo capture, image widgets
     people/                 saved people and the rules for names
     history/                bill list rows, search and filters
     home/                   the home screen
     account/                settings, privacy, about
   shared/providers/         wiring: repositories, services, data providers
 test/                       unit, data, widget tests and fixtures
-tool/                       generate_app_icons.dart
+test/web/                   browser-only tests (flutter test --platform chrome)
+tool/                       generate_app_icons.dart (Android launcher icons)
+android/                    the Android project
+web/                        index.html, manifest, sqlite3.wasm, sqflite_sw.js
 ```
 
 Each feature that has logic is split into `domain` (pure), `application` (state
@@ -101,9 +109,10 @@ paths as constants so no screen writes a path string.
 Riverpod, without code generation. Three kinds of provider:
 
 - **Infrastructure** (`shared/providers/app_providers.dart`): the database, the
-  receipt folder, the clock and id generator, the repositories, `BillService`, the
+  receipt storage, the clock and id generator, the repositories, `BillService`, the
   photo source, the text recogniser and the parser. `main` overrides the database
-  and receipt folder with the real ones; tests override everything.
+  and the receipt storage with the real ones for the platform; tests override
+  everything.
 - **Data** (`shared/providers/data_providers.dart`): the people, bills, balances,
   settings, recent activity and per-bill/per-person lookups. Every one of them
   watches a single **data revision** counter. Any write (`BillActions`,
@@ -139,10 +148,48 @@ pure data that can convert itself to the engine's `Bill`
 (`problems`): no items, fewer than two people, an unassigned item, no payer,
 custom amounts that do not add up. The screens only show what the draft says.
 
-**Saving** (`BillService.save`): refuse an incomplete draft; copy the photo into
-app storage; write the whole bill in one SQLite transaction; if that fails,
-remove the copied photo. The database and the file system cannot share a
-transaction, so the order is chosen to fail safe.
+**Saving** (`BillService.save`): refuse an incomplete draft; store the photo;
+write the whole bill in one SQLite transaction; if that fails, remove the stored
+photo. The database and the photo store cannot share a transaction, so the order
+is chosen to fail safe.
+
+## Platforms
+
+Android and Chrome share every screen, the engine, the parser and the schema.
+Three seams differ, each chosen at compile time by a conditional import on
+`dart.library.js_interop`, so a build includes only its own platform's code:
+
+| Seam | Android | Chrome |
+| ---- | ------- | ------ |
+| Database factory (`data/database/database_platform*.dart`) | the sqflite plugin, unchanged | `sqflite_common_ffi_web`: SQLite as WebAssembly in a shared worker, stored in IndexedDB |
+| Receipt storage (`data/repositories/receipt_storage_platform*.dart`) | `LocalReceiptStorage`: files under the app documents folder | `BrowserReceiptStorage`: bytes in IndexedDB |
+| Text recogniser (`textRecognizerProvider`) | `MlKitTextRecognizer` | `UnavailableTextRecognizer`: says so, reads nothing |
+
+Nothing sets sqflite's global `databaseFactory`: it is initialised only on
+Android, iOS and macOS, so using it elsewhere throws. The database is opened
+with an explicitly chosen factory instead, and a test fails if any other file
+reaches for the global.
+
+### Receipt photos
+
+A photo is a `ReceiptPhoto`: on Android a **path** to the file the picker wrote
+(never loaded into memory just to be shown or saved), in Chrome the **bytes**
+(there is no file). Both are scaled by the picker to at most 2000 pixels wide at
+JPEG quality 85, and a photo still over 15 MB after that is refused.
+
+- **Saving** copies the file (Android) or stores the bytes (Chrome) under the
+  same relative key, `receipts/<billId>.jpg`. Only that relative key is in the
+  database, so it means the same thing on both platforms.
+- **Showing** goes through one `ImageProvider`, `StoredReceiptProvider`, which
+  reads bytes from whichever `ReceiptStorage` is in use. It is keyed by storage
+  and path, so Flutter's image cache keeps a decoded receipt across rebuilds and
+  scrolling. Lists wrap it in `ResizeImage` to decode at thumbnail size rather
+  than full size. A photo that is missing, corrupted or not an image becomes a
+  calm placeholder, never an exception.
+- **No widget calls `Image.file`** (it throws on the web). A photo just picked is
+  shown from its bytes in Chrome and from its file on Android through
+  `draftPhotoProvider`, and `dart:io` stays behind the conditional import
+  `file_image_platform.dart`.
 
 ## Database
 
@@ -176,10 +223,10 @@ Design decisions that protect data:
 - **A bill is written atomically.** A failure part-way leaves zero rows in all
   five bill tables (tested).
 - **Receipt paths are relative** (`receipts/<billId>.jpg`), resolved against the
-  documents directory at read time. The absolute path of an iOS app container
-  changes between installs and updates; an absolute path would orphan every
-  stored receipt. Paths are validated before use and cannot climb out of the
-  receipts folder.
+  storage at read time. An absolute path goes stale when an app folder moves and
+  means nothing in a browser; a relative one does not orphan a stored receipt.
+  Paths are validated before use (`isSafeReceiptPath`) and cannot climb out of the
+  receipts folder, on either platform.
 - **Shares are snapshotted, and also recomputed.** Totals are stored when a bill
   is saved (for lists and balances). The detail screen recomputes from the stored
   inputs and shows a warning if they ever disagree.
@@ -196,8 +243,8 @@ names), a settled/unsettled status, a sort (newest, oldest, highest amount) and 
 `since` date. Dates are stored as `yyyy-MM-dd`, so `bill_date >= ?` is a plain
 calendar comparison. The screen offers search, the status pills, and one sheet
 for sort and date range (30 days, 90 days, this year). A row shows the receipt
-as a thumbnail (`ReceiptThumb`) and falls back to a quiet placeholder if the
-bill has no photo or the file is missing.
+as a thumbnail (`ReceiptThumb`, decoded at thumbnail size) and falls back to a
+quiet placeholder if the bill has no photo or the photo is missing.
 
 ### Outstanding balances
 

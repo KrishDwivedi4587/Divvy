@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:divvy/data/repositories/local_receipt_storage.dart';
+import 'package:divvy/features/bills/domain/receipt_storage.dart';
 import 'package:divvy/data/repositories/sqlite_bill_repository.dart';
 import 'package:divvy/features/bills/domain/bill_draft.dart';
 import 'package:flutter/material.dart';
@@ -223,7 +224,9 @@ void main() {
     final app = (await tester.runAsync(() => makeApp(root: root)))!;
     await tester.runAsync(() async {
       final path = await LocalReceiptStorage(root).save(
-        sourcePath: p.absolute('test/fixtures/receipts/spice_table_photo.jpg'),
+        photo: ReceiptPhoto(
+          path: p.absolute('test/fixtures/receipts/spice_table_photo.jpg'),
+        ),
         billId: 'bill-1',
       );
       await SqliteBillRepository(
@@ -268,9 +271,14 @@ void main() {
     );
     await pumpApp(tester, app, location: '/history');
 
-    // The row still opens and shows no error box at thumbnail size.
-    expect(find.byType(Image), findsNothing);
+    // The photo is looked for asynchronously; once it is not found the row
+    // falls back to the quiet placeholder, with no error box at thumbnail size.
+    await waitUntil(
+      tester,
+      () => find.byIcon(Icons.receipt_long_outlined).evaluate().isNotEmpty,
+    );
     expect(find.byIcon(Icons.receipt_long_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     expect(find.text("Couldn't show this photo"), findsNothing);
   });
 

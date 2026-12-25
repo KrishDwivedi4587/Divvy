@@ -8,7 +8,7 @@ import '../constants/spacing.dart';
 /// that rides above the keyboard.
 ///
 /// Tapping empty space or dragging the content dismisses the keyboard, which
-/// matters on iPhone where the decimal keypad has no Return key.
+/// matters wherever a decimal keypad has no Return key.
 class ScreenScaffold extends StatelessWidget {
   const ScreenScaffold({
     required this.title,

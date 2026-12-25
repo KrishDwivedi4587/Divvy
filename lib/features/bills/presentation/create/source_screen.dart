@@ -8,6 +8,7 @@ import '../../../../core/constants/spacing.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/screen_scaffold.dart';
 import '../../../../core/widgets/step_progress.dart';
+import '../../../../shared/providers/app_providers.dart';
 import '../../../receipt_scanning/application/photo_capture_notifier.dart';
 import '../../../receipt_scanning/domain/receipt_photo_source.dart';
 import '../../../receipt_scanning/presentation/capture_problem_notice.dart';
@@ -47,6 +48,7 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
     final c = context.colors;
     final t = Theme.of(context).textTheme;
     final capture = ref.watch(photoCaptureProvider);
+    final readable = ref.watch(textRecognizerProvider).isAvailable;
     final busy = capture.busy;
     final problem = capture.problem;
 
@@ -57,8 +59,11 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
         Text('Add the receipt', style: t.headlineMedium),
         const SizedBox(height: Space.sm),
         Text(
-          'Divvy reads the items and prices for you. You can correct '
-          'anything before it is saved.',
+          readable
+              ? 'Divvy reads the items and prices for you. You can correct '
+                    'anything before it is saved.'
+              : 'The photo is kept with the bill. Receipts cannot be read in '
+                    'the browser, so you will enter the items yourself.',
           style: t.bodyMedium?.copyWith(color: c.textSecondary),
         ),
         const SizedBox(height: Space.xl),
